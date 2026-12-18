@@ -1,4 +1,4 @@
-// cards.js — the four suits, the 24-card catalogue, deck recipes, the ladder.
+// cards.js — the four suits, the 40-card catalogue, deck recipes, the ladder.
 //
 // Every card is a creature of one suit. Playing cards of the same suit back
 // to back in one turn builds a Chain: each link after the first grants the
@@ -24,6 +24,8 @@ export const ABILITIES = {
   rally:  { label: 'Rally',  blurb: () => 'Your other creatures gain +1 power.' },
   pierce: { label: 'Pierce', blurb: () => 'Excess combat damage spills onto the enemy hero.' },
   venom:  { label: 'Venom',  blurb: () => 'Deals +2 damage to creatures.' },
+  siphon: { label: 'Siphon', blurb: (n) => `Deal ${n} to the foe in this lane and restore ${n} life.` },
+  aegis:  { label: 'Aegis',  blurb: () => 'Your other creatures gain a Shield.' },
 };
 
 // id, name, suit, cost, power, health, ability, amount, flavour
@@ -34,6 +36,10 @@ const ROWS = [
   ['pyre-witch',    'Pyre Witch',    'ember', 3, 4, 2, 'strike', 2, 'She reads fortunes in smoke.'],
   ['cinder-herald', 'Cinder Herald', 'ember', 4, 4, 4, 'rally',  0, 'The drumbeat before the blaze.'],
   ['magma-golem',   'Magma Golem',   'ember', 5, 6, 6, 'pierce', 0, 'The mountain, walking.'],
+  ['spark-moth',    'Spark Moth',    'ember', 1, 2, 2, 'surge',  1, 'Drawn to every lantern duel.'],
+  ['kiln-priest',   'Kiln Priest',   'ember', 2, 2, 3, 'mend',   2, 'He fires clay and courage alike.'],
+  ['ashfall-duelist','Ashfall Duellist','ember', 4, 5, 3, 'siphon', 2, 'She drinks the warmth she takes.'],
+  ['phoenix-matron','Phoenix Matron','ember', 6, 7, 6, 'rally',  0, 'Every ending is a beginning, burning.'],
 
   ['reef-pup',      'Reef Pup',      'tide', 1, 1, 3, 'mend',   2, 'Loyal as the returning tide.'],
   ['tidecaller',    'Tidecaller',    'tide', 2, 2, 2, 'draw',   1, 'She hums, and the sea answers.'],
@@ -41,6 +47,10 @@ const ROWS = [
   ['mist-oracle',   'Mist Oracle',   'tide', 4, 2, 4, 'draw',   2, 'Tomorrow, faintly visible.'],
   ['wave-serpent',  'Wave Serpent',  'tide', 4, 5, 4, 'pierce', 0, 'The ninth wave has teeth.'],
   ['leviathan-calf','Leviathan Calf','tide', 5, 5, 7, 'mend',   3, 'Gentle, for something that size.'],
+  ['lantern-eel',   'Lantern Eel',   'tide', 1, 2, 2, 'draw',   1, 'Its light shows the next card.'],
+  ['pearl-warden',  'Pearl Warden',  'tide', 3, 2, 5, 'aegis',  0, 'She armours the whole reef.'],
+  ['undertow-witch','Undertow Witch','tide', 4, 4, 4, 'siphon', 2, 'The current gives, then collects.'],
+  ['tidebound-kraken','Tidebound Kraken','tide', 6, 7, 7, 'freeze', 0, 'Eight arms, one held breath.'],
 
   ['bramble-sprite','Bramble Sprite','thorn', 1, 2, 2, 'venom',  0, 'Small thorns, long memories.'],
   ['thorn-archer',  'Thorn Archer',  'thorn', 2, 3, 2, 'strike', 1, 'Every arrow is a seed.'],
@@ -48,6 +58,10 @@ const ROWS = [
   ['venom-adder',   'Venom Adder',   'thorn', 3, 3, 3, 'venom',  0, 'Green lightning, patiently coiled.'],
   ['grove-elder',   'Grove Elder',   'thorn', 4, 3, 5, 'rally',  0, 'His roots remember every duel.'],
   ['briar-titan',   'Briar Titan',   'thorn', 5, 6, 6, 'shield', 0, 'A hedge maze with a temper.'],
+  ['seedling-scout','Seedling Scout','thorn', 1, 1, 2, 'draw',   1, 'It maps the shore by sprouting.'],
+  ['moss-apothecary','Moss Apothecary','thorn', 2, 2, 4, 'mend',  3, 'Every poultice smells of rain.'],
+  ['thornbound-stag','Thornbound Stag','thorn', 4, 5, 5, 'pierce', 0, 'Its antlers part the tide.'],
+  ['worldroot-keeper','Worldroot Keeper','thorn', 6, 6, 8, 'aegis', 0, 'The oldest root holds every lane.'],
 
   ['gust-finch',    'Gust Finch',    'gale', 1, 1, 1, 'draw',   1, 'Fast enough to outrun weather.'],
   ['sky-dancer',    'Sky Dancer',    'gale', 2, 3, 2, 'surge',  1, 'She duels on updrafts.'],
@@ -55,9 +69,18 @@ const ROWS = [
   ['cloud-corsair', 'Cloud Corsair', 'gale', 3, 4, 3, 'surge',  2, 'He plunders rain.'],
   ['tempest-djinn', 'Tempest Djinn', 'gale', 4, 4, 4, 'freeze', 0, 'Three wishes, all of them hail.'],
   ['cyclone-roc',   'Cyclone Roc',   'gale', 5, 6, 5, 'pierce', 0, 'Its shadow is a forecast.'],
+  ['kite-sprite',   'Kite Sprite',   'gale', 1, 2, 1, 'surge',  1, 'It duels on a string.'],
+  ['gale-librarian','Gale Librarian','gale', 3, 3, 3, 'draw',   2, 'She shelves storms alphabetically.'],
+  ['monsoon-rider', 'Monsoon Rider', 'gale', 4, 5, 3, 'strike', 3, 'He arrives with the weather.'],
+  ['aurora-sovereign','Aurora Sovereign','gale', 6, 7, 6, 'freeze', 0, 'The sky kneels in colours.'],
 ];
 
-const ART_KINDS = [5, 2, 0, 3, 2, 0, 4, 3, 0, 5, 1, 4, 5, 2, 0, 1, 3, 0, 2, 5, 3, 5, 3, 2];
+const ART_KINDS = [
+  5, 2, 0, 3, 2, 0, 4, 3, 5, 1,
+  4, 3, 0, 5, 1, 4, 5, 2, 3, 1,
+  5, 2, 0, 1, 3, 0, 2, 3, 1, 0,
+  2, 5, 3, 5, 3, 2, 4, 3, 5, 1,
+];
 
 export const CARDS = ROWS.map(([id, name, suit, cost, power, health, ability, amount, flavour], i) => ({
   id, name, suit, cost, power, health, ability, amount, flavour, art: ART_KINDS[i],
@@ -67,12 +90,16 @@ export const CARDS = ROWS.map(([id, name, suit, cost, power, health, ability, am
 
 export const cardById = (id) => CARDS.find((c) => c.id === id);
 
-// Deck recipes: [cardId, copies]. 24 cards each, tuned per duellist.
+// Deck recipes: [cardId, copies]. 31-card player deck, tuned per duellist.
 export const PLAYER_DECK = [
   ['cinder-imp', 2], ['ash-archer', 1], ['ember-knight', 1], ['pyre-witch', 1], ['magma-golem', 1],
+  ['spark-moth', 1], ['ashfall-duelist', 1],
   ['reef-pup', 2], ['tidecaller', 1], ['coral-guard', 1], ['wave-serpent', 1], ['leviathan-calf', 1],
+  ['lantern-eel', 1], ['pearl-warden', 1],
   ['bramble-sprite', 2], ['thorn-archer', 1], ['root-warden', 1], ['venom-adder', 1], ['grove-elder', 1],
+  ['moss-apothecary', 1],
   ['gust-finch', 2], ['sky-dancer', 1], ['storm-herald', 1], ['cloud-corsair', 1], ['cyclone-roc', 1],
+  ['kite-sprite', 1], ['monsoon-rider', 1],
 ];
 
 export const OPPONENTS = [
@@ -85,6 +112,7 @@ export const OPPONENTS = [
       ['reef-pup', 3], ['gust-finch', 3], ['tidecaller', 2], ['sky-dancer', 2], ['coral-guard', 2],
       ['bramble-sprite', 2], ['cinder-imp', 2], ['thorn-archer', 2], ['storm-herald', 2],
       ['ash-archer', 2], ['wave-serpent', 1], ['mist-oracle', 1],
+      ['lantern-eel', 2], ['kite-sprite', 2], ['seedling-scout', 1], ['spark-moth', 1],
     ],
   },
   {
@@ -97,6 +125,7 @@ export const OPPONENTS = [
       ['bramble-sprite', 2], ['thorn-archer', 2], ['root-warden', 2], ['venom-adder', 2], ['grove-elder', 1],
       ['coral-guard', 1], ['cloud-corsair', 1], ['magma-golem', 1], ['briar-titan', 1],
       ['tidecaller', 1], ['sky-dancer', 1],
+      ['kiln-priest', 1], ['moss-apothecary', 1], ['ashfall-duelist', 1], ['thornbound-stag', 1],
     ],
   },
   {
@@ -109,6 +138,8 @@ export const OPPONENTS = [
       ['reef-pup', 1], ['tidecaller', 2], ['coral-guard', 1], ['mist-oracle', 1], ['wave-serpent', 2], ['leviathan-calf', 1],
       ['bramble-sprite', 1], ['venom-adder', 2], ['grove-elder', 1], ['briar-titan', 1],
       ['sky-dancer', 1], ['storm-herald', 2], ['tempest-djinn', 1], ['cyclone-roc', 1],
+      ['undertow-witch', 1], ['pearl-warden', 1], ['gale-librarian', 1], ['monsoon-rider', 1],
+      ['phoenix-matron', 1], ['tidebound-kraken', 1], ['worldroot-keeper', 1], ['aurora-sovereign', 1],
     ],
   },
 ];

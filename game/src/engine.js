@@ -211,6 +211,27 @@ function resolveOnPlay(match, side, foe, card, lane) {
                              : `${card.def.name} rallies an empty shore.`, 'play');
       break;
     }
+    case 'siphon': {
+      if (foeCard) {
+        pushLog(match, `${card.def.name} siphons ${foeCard.def.name} for ${amount}.`, 'play');
+        damageCreature(match, foe, lane, amount, card.def.name);
+      } else pushLog(match, `${card.def.name} siphons at empty water.`, 'info');
+      const healed = Math.min(amount, side.maxHp - side.hp);
+      side.hp += healed;
+      emit(match, { type: 'mend', side: side === match.player ? 'player' : 'foe', amount: healed });
+      if (healed) pushLog(match, `${card.def.name} restores ${healed} life.`, 'mend');
+      break;
+    }
+    case 'aegis': {
+      let warded = 0;
+      side.lanes.forEach((ally, i) => {
+        if (ally && i !== lane && !ally.shield) { ally.shield = true; warded += 1; }
+      });
+      emit(match, { type: 'rally', side: side === match.player ? 'player' : 'foe', lane });
+      pushLog(match, warded ? `${card.def.name} wards ${warded} ${warded > 1 ? 'allies' : 'ally'} with a Shield.`
+                            : `${card.def.name}'s aegis finds no ally to ward.`, 'play');
+      break;
+    }
     default:
       break; // shield / pierce / venom are combat keywords
   }
@@ -349,6 +370,11 @@ export function forecastPlay(match, card, lane) {
     case 'shield': lines.push('Shield absorbs the first hit'); break;
     case 'pierce': lines.push('Pierce spills excess onto the hero'); break;
     case 'venom': lines.push('Venom: +2 damage to creatures'); break;
+    case 'siphon':
+      lines.push(foeCard ? `Siphon: ${card.def.amount} to ${foeCard.def.name}, restore ${card.def.amount} life`
+                         : `Siphon finds no target here, restore ${card.def.amount} life`);
+      break;
+    case 'aegis': lines.push('Aegis: your other creatures gain a Shield'); break;
     default: break;
   }
   const strikeKills = card.def.ability === 'strike' && foeCard && !foeCard.shield && card.def.amount >= foeCard.hp;

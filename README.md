@@ -11,13 +11,14 @@ Sable, and the Drowned Queen. Your foe's hand is **face up** — their plan
 is on the table, and beating them means reading it and countering it.
 
 Every card belongs to one of four suits — **Ember, Tide, Thorn, Gale** —
-each with its own glyph, colour and six creatures (24 cards in all).
+each with its own glyph, colour and ten creatures (40 cards in all, costs 1-6).
 Playing same-suit cards back to back in one turn builds a **Chain**: each
 link after the first grants that card +1 power for good, so sequencing a
 hand is a puzzle in itself. Each lane also favours one suit (the **lane
-tide**, rotating every round) for +1 combat power. Nine abilities combine
-across suits: Surge, Strike, Draw, Mend, Shield, Freeze, Rally, Pierce
-and Venom. A live **forecast panel** tells you exactly what a play does —
+tide**, rotating every round) for +1 combat power. Eleven abilities combine
+across suits: Surge, Strike, Draw, Mend, Shield, Freeze, Rally, Pierce,
+Venom, Siphon (drain the foe in lane, restore life) and Aegis (ward
+your other creatures with Shields). A live **forecast panel** tells you exactly what a play does —
 chain bonus, tide bonus, who dies, what pierces through — before you
 commit. End your turn and the foe plays from their visible hand (hunting
 lethal, taking winning trades, building their own chains), then every
@@ -44,7 +45,7 @@ Controls: click a card then a glowing lane, or **1–7** pick a card ·
 **M** mute · **R** restart duel. Add `?seed=N` to replay a match;
 `?shot=title|table|win|loss` renders the screenshot scenes.
 
-Source layout: `game/src/cards.js` (suits, the 24-card catalogue, decks,
+Source layout: `game/src/cards.js` (suits, the 40-card catalogue, decks,
 the ladder), `engine.js` (match state, chain, combat, forecast — pure
 logic, also runs headless for balance sims), `ai.js` (the opponent's
 readable planner), `art.js` (glyphs, silhouettes, portraits, card frame),

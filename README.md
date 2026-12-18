@@ -11,14 +11,21 @@ Sable, and the Drowned Queen. Your foe's hand is **face up** — their plan
 is on the table, and beating them means reading it and countering it.
 
 Every card belongs to one of four suits — **Ember, Tide, Thorn, Gale** —
-each with its own glyph, colour and ten creatures (40 cards in all, costs 1-6).
+each with its own glyph, colour and sixteen creatures (64 cards in all, costs 1-7,
+from 1-cost squires and pages to 7-cost leviathans, titans and sovereigns).
 Playing same-suit cards back to back in one turn builds a **Chain**: each
 link after the first grants that card +1 power for good, so sequencing a
 hand is a puzzle in itself. Each lane also favours one suit (the **lane
-tide**, rotating every round) for +1 combat power. Eleven abilities combine
+tide**, rotating every round) for +1 combat power. Thirteen abilities combine
 across suits: Surge, Strike, Draw, Mend, Shield, Freeze, Rally, Pierce,
-Venom, Siphon (drain the foe in lane, restore life) and Aegis (ward
-your other creatures with Shields). A live **forecast panel** tells you exactly what a play does —
+Venom, Siphon (drain the foe in lane, restore life), Aegis (ward
+your other creatures with Shields), Echo (add a copy of the card to your
+hand) and Overflow (gain energy this round). Win a duel and you **draft
+1 of 3 relics** from a 12-relic catalogue (Ember Heart, Tide Ledger,
+Chain Anchor, Pearl Aegis, Storm Compass, Venom Vial, Siphon Chalice,
+Gale Feather, Thorn Crown, Deep Pearl, Phoenix Ash, Kraken Eye) — each a
+real, persistent engine rule that carries up the ladder and shows in the
+relics panel. A live **forecast panel** tells you exactly what a play does —
 chain bonus, tide bonus, who dies, what pierces through — before you
 commit. End your turn and the foe plays from their visible hand (hunting
 lethal, taking winning trades, building their own chains), then every
@@ -42,11 +49,13 @@ Hand in / dossier: `mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts`
 
 Controls: click a card then a glowing lane, or **1–7** pick a card ·
 **←/→** choose lane · **Enter** play · **E** end turn · **H** Tidecall ·
-**M** mute · **R** restart duel. Add `?seed=N` to replay a match;
-`?shot=title|table|win|loss` renders the screenshot scenes.
+**1–3** draft a relic between duels · **M** mute · **R** restart duel.
+Add `?seed=N` to replay a match;
+`?shot=title|table|draft|win|loss` renders the screenshot scenes.
 
-Source layout: `game/src/cards.js` (suits, the 40-card catalogue, decks,
-the ladder), `engine.js` (match state, chain, combat, forecast — pure
+Source layout: `game/src/cards.js` (suits, the 64-card catalogue, the
+12 relics, decks, the ladder), `engine.js` (match state, chain, combat,
+relic effects, forecast — pure
 logic, also runs headless for balance sims), `ai.js` (the opponent's
 readable planner), `art.js` (glyphs, silhouettes, portraits, card frame),
 `render.js` (title, table, victory and defeat screens), `audio.js`

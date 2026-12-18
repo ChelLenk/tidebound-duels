@@ -33,10 +33,13 @@ function makeSide(name, hp, deck, heroPower) {
   };
 }
 
-export function newMatch(rng, opponentIndex) {
+export const hasRelic = (match, id) => (match.relics || []).includes(id);
+
+export function newMatch(rng, opponentIndex, relics = []) {
   const foe = OPPONENTS[opponentIndex];
   const match = {
-    rng, opponentIndex, round: 1, phase: 'play', winner: null,
+    rng, opponentIndex, round: 1, phase: 'play', winner: null, relics: [...relics],
+    phoenixUsed: false, playedThisRound: 0,
     player: makeSide(PLAYER_HERO.name, PLAYER_HERO.hp, buildDeck(PLAYER_DECK, rng), PLAYER_HERO.heroPower),
     foe: makeSide(foe.name, foe.hp, buildDeck(foe.deck, rng), foe.heroPower),
     foeInfo: foe,
@@ -44,8 +47,11 @@ export function newMatch(rng, opponentIndex) {
     laneTide: [0, 1, 2], // suit index favoured by each lane this round
     log: [], events: [], stats: { played: 0, damageDealt: 0, chains: 0, bestChain: 0 },
   };
+  if (hasRelic(match, 'ember-heart')) { match.player.hp += 4; match.player.maxHp += 4; }
   for (let i = 0; i < 5; i++) { drawCard(match, match.player, true); drawCard(match, match.foe, true); }
+  if (hasRelic(match, 'tide-ledger')) drawCard(match, match.player, true);
   startRound(match, true);
+  if (match.relics.length) pushLog(match, `Relics carried: ${match.relics.length} drafted.`, 'chain');
   pushLog(match, `${foe.name}: “${foe.taunt}”`);
   pushLog(match, 'Round 1 — play cards, then End Turn. Same-suit plays build a Chain.');
   return match;
@@ -88,11 +94,20 @@ function startRound(match, first = false) {
     side.energy = cap;
     side.heroPowerUsed = false;
   }
+  if (hasRelic(match, 'gale-feather')) {
+    match.player.maxEnergy += 1;
+    match.player.energy += 1;
+  }
+  match.playedThisRound = 0;
   match.chain = { suit: null, count: 0 };
   match.foeChain = { suit: null, count: 0 };
   match.laneTide = LANES.map((_, i) => (i + match.round - 1) % SUITS.length);
   if (!first) {
     drawCard(match, match.player);
+    if (hasRelic(match, 'deep-pearl') && match.round % 3 === 0) {
+      drawCard(match, match.player);
+      pushLog(match, 'Deep Pearl glows — extra card drawn.', 'chain');
+    }
     drawCard(match, match.foe);
     pushLog(match, `Round ${match.round} — energy ${cap}. Lane tides shift.`);
   }
@@ -116,7 +131,8 @@ export function playCard(match, side, handIndex, lane) {
   const chain = isPlayer ? match.chain : match.foeChain;
   if (chain.suit === card.def.suit) chain.count += 1;
   else { chain.suit = card.def.suit; chain.count = 1; }
-  const chainBonus = chain.count - 1;
+  let chainBonus = chain.count - 1;
+  if (isPlayer && chainBonus > 0 && hasRelic(match, 'chain-anchor')) chainBonus += 1;
   if (chainBonus > 0) {
     card.powerMod += chainBonus;
     if (isPlayer) {
@@ -125,7 +141,14 @@ export function playCard(match, side, handIndex, lane) {
     }
   }
   side.lanes[lane] = card;
-  if (isPlayer) match.stats.played += 1;
+  if (isPlayer) {
+    match.stats.played += 1;
+    if (match.playedThisRound === 0 && hasRelic(match, 'pearl-aegis') && !card.shield) {
+      card.shield = true;
+      pushLog(match, 'Pearl Aegis wards your first creature with a Shield.', 'chain');
+    }
+    match.playedThisRound += 1;
+  }
   emit(match, {
     type: 'play', side: isPlayer ? 'player' : 'foe', uid: card.uid, lane,
     chain: chain.count, chainBonus,
@@ -170,9 +193,29 @@ function damageHero(match, side, amount, source) {
 }
 
 function resolveOnPlay(match, side, foe, card, lane) {
-  const { ability, amount } = card.def;
+  const { ability } = card.def;
+  let { amount } = card.def;
+  const isPlayer = side === match.player;
+  if (isPlayer && hasRelic(match, 'kraken-eye') && (ability === 'surge' || ability === 'strike')) amount += 1;
   const foeCard = foe.lanes[lane];
   switch (ability) {
+    case 'echo': {
+      const copy = instantiate(card.def.id);
+      if (side.hand.length < 7) {
+        side.hand.push(copy);
+        emit(match, { type: 'draw', side: isPlayer ? 'player' : 'foe', uid: copy.uid });
+        pushLog(match, `${card.def.name} echoes — a copy joins the hand.`, 'chain');
+      } else {
+        side.discard.push(copy);
+        pushLog(match, `${card.def.name}'s echo washes away — hand full.`, 'info');
+      }
+      break;
+    }
+    case 'overflow':
+      side.energy += amount;
+      emit(match, { type: 'rally', side: isPlayer ? 'player' : 'foe', lane });
+      pushLog(match, `${card.def.name} overflows — +${amount} energy this round.`, 'chain');
+      break;
     case 'surge':
       pushLog(match, `${card.def.name} surges for ${amount}.`, 'play');
       damageHero(match, foe, amount, card.def.name);
@@ -188,7 +231,8 @@ function resolveOnPlay(match, side, foe, card, lane) {
       pushLog(match, `${card.def.name} draws ${amount}.`, 'play');
       break;
     case 'mend': {
-      const healed = Math.min(amount, side.maxHp - side.hp);
+      const total = amount + (isPlayer && hasRelic(match, 'siphon-chalice') ? 1 : 0);
+      const healed = Math.min(total, side.maxHp - side.hp);
       side.hp += healed;
       emit(match, { type: 'mend', side: side === match.player ? 'player' : 'foe', amount: healed });
       pushLog(match, `${card.def.name} mends ${healed} life.`, 'mend');
@@ -206,6 +250,7 @@ function resolveOnPlay(match, side, foe, card, lane) {
       side.lanes.forEach((ally, i) => {
         if (ally && i !== lane) { ally.powerMod += 1; buffed += 1; }
       });
+      if (isPlayer && hasRelic(match, 'thorn-crown')) card.powerMod += 1;
       emit(match, { type: 'rally', side: side === match.player ? 'player' : 'foe', lane });
       pushLog(match, buffed ? `${card.def.name} rallies ${buffed} ${buffed > 1 ? 'allies' : 'ally'} (+1 power).`
                              : `${card.def.name} rallies an empty shore.`, 'play');
@@ -216,7 +261,8 @@ function resolveOnPlay(match, side, foe, card, lane) {
         pushLog(match, `${card.def.name} siphons ${foeCard.def.name} for ${amount}.`, 'play');
         damageCreature(match, foe, lane, amount, card.def.name);
       } else pushLog(match, `${card.def.name} siphons at empty water.`, 'info');
-      const healed = Math.min(amount, side.maxHp - side.hp);
+      const total = amount + (isPlayer && hasRelic(match, 'siphon-chalice') ? 1 : 0);
+      const healed = Math.min(total, side.maxHp - side.hp);
       side.hp += healed;
       emit(match, { type: 'mend', side: side === match.player ? 'player' : 'foe', amount: healed });
       if (healed) pushLog(match, `${card.def.name} restores ${healed} life.`, 'mend');
@@ -227,6 +273,7 @@ function resolveOnPlay(match, side, foe, card, lane) {
       side.lanes.forEach((ally, i) => {
         if (ally && i !== lane && !ally.shield) { ally.shield = true; warded += 1; }
       });
+      if (isPlayer && hasRelic(match, 'thorn-crown')) card.powerMod += 1;
       emit(match, { type: 'rally', side: side === match.player ? 'player' : 'foe', lane });
       pushLog(match, warded ? `${card.def.name} wards ${warded} ${warded > 1 ? 'allies' : 'ally'} with a Shield.`
                             : `${card.def.name}'s aegis finds no ally to ward.`, 'play');
@@ -269,12 +316,16 @@ export function useHeroPower(match, side) {
 // Effective combat power in a lane, including the lane-tide suit bonus.
 export function combatPower(match, card, lane) {
   if (!card || card.frozen) return 0;
-  const tideBonus = SUITS[match.laneTide[lane]].id === card.def.suit ? 1 : 0;
+  const favoured = SUITS[match.laneTide[lane]].id === card.def.suit;
+  const isPlayers = match.player.lanes[lane] === card;
+  const tideBonus = favoured ? (isPlayers && hasRelic(match, 'storm-compass') ? 2 : 1) : 0;
   return powerOf(card) + tideBonus;
 }
 
 function creatureDamage(match, attacker, lane) {
-  return combatPower(match, attacker, lane) + (attacker.def.ability === 'venom' ? 2 : 0);
+  const venom = attacker.def.ability === 'venom'
+    ? (match.player.lanes[lane] === attacker && hasRelic(match, 'venom-vial') ? 4 : 2) : 0;
+  return combatPower(match, attacker, lane) + venom;
 }
 
 // Resolve all three lanes at once, then advance the round.
@@ -329,6 +380,14 @@ export function resolveCombat(match) {
 
 export function checkWinner(match) {
   if (match.winner) return match.winner;
+  if (match.player.hp <= 0 && match.foe.hp > 0
+      && hasRelic(match, 'phoenix-ash') && !match.phoenixUsed) {
+    match.phoenixUsed = true;
+    match.player.hp = 1;
+    pushLog(match, 'Phoenix Ash flares — you survive at 1 life!', 'chain');
+    emit(match, { type: 'mend', side: 'player', amount: 1 });
+    return null;
+  }
   if (match.foe.hp <= 0 && match.player.hp <= 0) match.winner = 'player'; // challenger wins ties
   else if (match.foe.hp <= 0) match.winner = 'player';
   else if (match.player.hp <= 0) match.winner = 'foe';
@@ -348,7 +407,7 @@ export function forecastPlay(match, card, lane) {
   const lines = [];
   const foeCard = match.foe.lanes[lane];
   const chainCount = match.chain.suit === card.def.suit ? match.chain.count + 1 : 1;
-  const chainBonus = chainCount - 1;
+  const chainBonus = (chainCount - 1) + (chainCount > 1 && hasRelic(match, 'chain-anchor') ? 1 : 0);
   const power = card.def.power + chainBonus;
   const tideBonus = SUITS[match.laneTide[lane]].id === card.def.suit ? 1 : 0;
   const combat = power + tideBonus;
@@ -375,7 +434,12 @@ export function forecastPlay(match, card, lane) {
                          : `Siphon finds no target here, restore ${card.def.amount} life`);
       break;
     case 'aegis': lines.push('Aegis: your other creatures gain a Shield'); break;
+    case 'echo': lines.push('Echo: a copy of this card joins your hand'); break;
+    case 'overflow': lines.push(`Overflow: +${card.def.amount} energy this round`); break;
     default: break;
+  }
+  if (match.relics && match.relics.length) {
+    lines.push(`Relics active: ${match.relics.length} drafted`);
   }
   const strikeKills = card.def.ability === 'strike' && foeCard && !foeCard.shield && card.def.amount >= foeCard.hp;
   const frozenFoe = card.def.ability === 'freeze' && foeCard;

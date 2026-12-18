@@ -36,6 +36,10 @@ function scorePlay(match, side, foe, handIndex, lane, sharp) {
     case 'shield': score += 1.2; break;
     case 'venom': if (foeCard) score += 1.6; break;
     case 'pierce': score += 0.8; break;
+    case 'siphon': score += (foeCard ? card.def.amount * 0.9 : 0) + Math.min(card.def.amount, side.maxHp - side.hp) * 0.7; break;
+    case 'aegis': score += side.lanes.filter((c) => c && !c.shield).length * 1.1; break;
+    case 'echo': score += 1.8 + power * 0.25; break;
+    case 'overflow': score += card.def.amount * 1.5; break;
     default: break;
   }
 

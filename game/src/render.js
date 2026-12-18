@@ -3,7 +3,7 @@
 // Fixed 1280x720 stage. The layout helpers are exported so input handling in
 // main.js hit-tests exactly the rectangles drawn here.
 
-import { LANES, OPPONENTS, PLAYER_HERO, SUITS, cardById, suitById } from './cards.js';
+import { LANES, OPPONENTS, PLAYER_HERO, RELICS, SUITS, cardById, relicById, suitById } from './cards.js';
 import { combatPower, forecastPlay, powerOf } from './engine.js';
 import { FONT_BODY, FONT_TITLE, drawCard, drawCardBack, drawPortrait, drawSuitGlyph, roundRect } from './art.js';
 
@@ -381,12 +381,29 @@ function drawLogPanel(ctx, view) {
       'each round: +1 combat power.',
     ];
   }
-  lines.slice(0, 11).forEach((line, i) => {
+  lines.slice(0, 9).forEach((line, i) => {
     text(ctx, line, 1048, 82 + i * 21, { font: `600 13px ${FONT_BODY}`, color: '#dceefb' });
   });
-  const logTop = 82 + 11 * 21 + 14;
+  // relics panel: drafted 1 of 3 between duels, 12 in the catalogue
+  const relicTop = 82 + 9 * 21 + 12;
+  text(ctx, `RELICS ${match.relics ? match.relics.length : 0} / ${RELICS.length}`, 1152, relicTop,
+    { font: `800 13px ${FONT_BODY}`, color: '#d9b96a', align: 'center' });
+  const owned = (match.relics || []).map(relicById).filter(Boolean);
+  if (owned.length) {
+    owned.slice(0, 3).forEach((relic, i) => {
+      drawSuitGlyph(ctx, relic.glyph, 1058, relicTop + 24 + i * 22, 8, relic.color);
+      text(ctx, relic.name, 1074, relicTop + 24 + i * 22,
+        { font: `700 12.5px ${FONT_BODY}`, color: '#ffe9b0' });
+    });
+  } else {
+    text(ctx, 'Win a duel to draft 1 of 3 relics.', 1152, relicTop + 24,
+      { font: `600 12px ${FONT_BODY}`, color: '#a9c6da', align: 'center' });
+    text(ctx, 'They persist up the ladder.', 1152, relicTop + 44,
+      { font: `600 12px ${FONT_BODY}`, color: '#a9c6da', align: 'center' });
+  }
+  const logTop = relicTop + 88;
   text(ctx, 'BATTLE LOG', 1152, logTop, { font: `800 13px ${FONT_BODY}`, color: '#d9b96a', align: 'center' });
-  const entries = match.log.slice(-14);
+  const entries = match.log.slice(-9);
   entries.forEach((entry, i) => {
     const alpha = 0.45 + 0.55 * ((i + 1) / entries.length);
     ctx.globalAlpha = alpha;
@@ -476,8 +493,10 @@ export function drawTitle(ctx, view) {
   text(ctx, 'A lane card battler of chains, tides and readable intent', 640, 222,
     { font: `italic 600 20px ${FONT_TITLE}`, color: '#dceefb', align: 'center' });
   SUITS.forEach((suit, i) => {
-    drawSuitGlyph(ctx, suit.id, 640 + (i - 1.5) * 64, 262, 17, suit.color);
+    drawSuitGlyph(ctx, suit.id, 640 + (i - 1.5) * 64, 256, 17, suit.color);
   });
+  text(ctx, '64 cards · 4 suits · 13 abilities · 12 relics drafted between duels', 640, 284,
+    { font: `800 15px ${FONT_BODY}`, color: '#ffe9b0', align: 'center' });
   // how to play
   panel(ctx, 70, 300, 430, 196);
   text(ctx, 'HOW TO PLAY', 285, 326, { font: `800 16px ${FONT_BODY}`, color: '#d9b96a', align: 'center' });
@@ -489,9 +508,10 @@ export function drawTitle(ctx, view) {
     'End your turn: the foe plays, then every',
     'lane clashes at once. Unblocked creatures',
     'strike the hero. First to 0 life falls.',
+    'Win a duel: draft 1 of 3 relics (of 12).',
   ];
-  how.forEach((line, i) => text(ctx, line, 94, 356 + i * 20,
-    { font: `600 14.5px ${FONT_BODY}`, color: '#eaf4fb' }));
+  how.forEach((line, i) => text(ctx, line, 94, 350 + i * 19,
+    { font: `600 14px ${FONT_BODY}`, color: '#eaf4fb' }));
   // ladder
   panel(ctx, 780, 300, 430, 196);
   text(ctx, 'CLIMB THE LADDER', 995, 326, { font: `800 16px ${FONT_BODY}`, color: '#d9b96a', align: 'center' });
@@ -561,6 +581,47 @@ export function drawEndScreen(ctx, view) {
     champion ? '⚔  DUEL AGAIN' : won ? '⚔  NEXT DUEL' : '↻  REMATCH',
     'click or press Enter', { hot: true });
   drawButton(ctx, BUTTONS.title, 'Title screen', null, {});
+  drawParticles(ctx, view);
+}
+
+// Relic draft between duels: pick 1 of 3, it persists up the ladder.
+export const RELIC_RECTS = [0, 1, 2].map((i) => ({ x: 190 + i * 310, y: 250, w: 280, h: 300 }));
+
+export function drawRelicDraft(ctx, view) {
+  drawBackdrop(ctx, view.time);
+  text(ctx, 'DRAFT A RELIC', 640, 92, { font: `800 58px ${FONT_TITLE}`, color: '#ffd166', align: 'center' });
+  text(ctx, 'Victory earns a relic — choose 1 of 3. It persists for every duel above.',
+    640, 142, { font: `italic 600 19px ${FONT_TITLE}`, color: '#eaf4fb', align: 'center' });
+  text(ctx, `Owned: ${view.relics.length} of ${RELICS.length} relics · click a relic or press 1–3`,
+    640, 182, { font: `700 15px ${FONT_BODY}`, color: '#ffe9b0', align: 'center' });
+  (view.draft || []).forEach((id, i) => {
+    const relic = relicById(id);
+    if (!relic) return;
+    const r = RELIC_RECTS[i];
+    const hot = view.hoverRelic === i;
+    panel(ctx, r.x, r.y, r.w, r.h, hot ? 'rgba(46,52,20,0.94)' : 'rgba(6,24,38,0.9)');
+    if (hot) {
+      ctx.strokeStyle = '#ffd166';
+      ctx.lineWidth = 3;
+      roundRect(ctx, r.x, r.y, r.w, r.h, 14);
+      ctx.stroke();
+    }
+    drawSuitGlyph(ctx, relic.glyph, r.x + r.w / 2, r.y + 74, 40, relic.color);
+    text(ctx, relic.name, r.x + r.w / 2, r.y + 142,
+      { font: `800 24px ${FONT_BODY}`, color: '#ffffff', align: 'center' });
+    const words = relic.text.split(' ');
+    const wrapped = [];
+    let line = '';
+    for (const word of words) {
+      if ((line + ' ' + word).trim().length > 26 && line) { wrapped.push(line); line = word; }
+      else line = (line + ' ' + word).trim();
+    }
+    if (line) wrapped.push(line);
+    wrapped.forEach((w, j) => text(ctx, w, r.x + r.w / 2, r.y + 184 + j * 24,
+      { font: `600 16px ${FONT_BODY}`, color: '#dceefb', align: 'center' }));
+    text(ctx, `press ${i + 1}`, r.x + r.w / 2, r.y + r.h - 30,
+      { font: `800 14px ${FONT_BODY}`, color: '#ffd166', align: 'center' });
+  });
   drawParticles(ctx, view);
 }
 

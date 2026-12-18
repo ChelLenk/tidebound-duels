@@ -5,7 +5,7 @@
 // deterministic mid-game states through the real engine for screenshots:
 //   ?shot=title | table | win | loss   (with ?seed=N)
 
-import { OPPONENTS, SUITS, suitById } from './cards.js';
+import { OPPONENTS, RELICS, SUITS, suitById } from './cards.js';
 import {
   drainEvents, instantiate, newMatch, playCard, pushLog, resolveCombat, useHeroPower,
 } from './engine.js';
@@ -13,7 +13,7 @@ import { aiStep } from './ai.js';
 import { ensureAudio, isMuted, setMuted, sfx } from './audio.js';
 import { makeRng, seedFromQuery } from './rng.js';
 import {
-  BUTTONS, STAGE, drawEndScreen, drawTable, drawTitle,
+  BUTTONS, RELIC_RECTS, STAGE, drawEndScreen, drawRelicDraft, drawTable, drawTitle,
   foeHandCardRect, handCardRect, laneSlotRect,
 } from './render.js';
 
@@ -39,6 +39,9 @@ const view = {
   time: 0,
   muted: false,
   won: false,
+  relics: [], // drafted relic ids, persist up the ladder
+  draft: [], // 3 relic ids offered between duels
+  hoverRelic: null,
 };
 
 let rng = makeRng(seed);
@@ -53,8 +56,9 @@ function clearTimers() { timers.forEach(clearTimeout); timers = []; }
 
 function startDuel(opponentIndex) {
   clearTimers();
+  if (opponentIndex === 0 && view.screen === 'title') view.relics = [];
   view.opponentIndex = opponentIndex;
-  view.match = newMatch(rng, opponentIndex);
+  view.match = newMatch(rng, opponentIndex, view.relics);
   view.screen = 'table';
   view.phase = 'play';
   view.selectedHand = null;
@@ -66,6 +70,30 @@ function startDuel(opponentIndex) {
   view.match.player.hand.forEach((card, i) => {
     anims.push({ uid: card.uid, start: performance.now() + i * 90, dur: 380, dx: -420, dy: 60, scale: 0.7, rot: -0.4 });
   });
+}
+
+// Between duels: draft 1 of 3 unowned relics, then climb with it equipped.
+function openRelicDraft() {
+  const pool = RELICS.map((r) => r.id).filter((id) => !view.relics.includes(id));
+  view.draft = rng.shuffle(pool).slice(0, 3);
+  view.hoverRelic = null;
+  view.screen = 'draft';
+}
+
+function pickRelic(index) {
+  const id = view.draft[index];
+  if (!id) return;
+  view.relics.push(id);
+  view.draft = [];
+  sfx.rally();
+  startDuel(view.opponentIndex + 1);
+}
+
+function advanceAfterEnd() {
+  const champion = view.won && view.opponentIndex >= OPPONENTS.length - 1;
+  if (view.won && !champion) { openRelicDraft(); return; }
+  if (champion) view.relics = [];
+  startDuel(champion ? 0 : view.opponentIndex);
 }
 
 function burst(x, y, color, count = 16, speed = 130) {
@@ -243,6 +271,11 @@ canvas.addEventListener('pointermove', (event) => {
   const p = toStage(event);
   view.hoverHand = null;
   view.hoverLane = null;
+  view.hoverRelic = null;
+  if (view.screen === 'draft') {
+    RELIC_RECTS.forEach((r, i) => { if (inside(p, r)) view.hoverRelic = i; });
+    return;
+  }
   if (view.screen !== 'table') return;
   view.match.player.hand.forEach((card, i) => {
     if (inside(p, handCardRect(i, view.match.player.hand.length))) view.hoverHand = i;
@@ -260,13 +293,13 @@ canvas.addEventListener('pointerdown', (event) => {
     if (inside(p, BUTTONS.play)) startDuel(0);
     return;
   }
+  if (view.screen === 'draft') {
+    RELIC_RECTS.forEach((r, i) => { if (inside(p, r)) pickRelic(i); });
+    return;
+  }
   if (view.screen === 'end') {
-    if (inside(p, BUTTONS.next)) {
-      const champion = view.won && view.opponentIndex >= OPPONENTS.length - 1;
-      startDuel(view.won && !champion ? view.opponentIndex + 1 : champion ? 0 : view.opponentIndex);
-    } else if (inside(p, BUTTONS.title)) {
-      view.screen = 'title';
-    }
+    if (inside(p, BUTTONS.next)) advanceAfterEnd();
+    else if (inside(p, BUTTONS.title)) view.screen = 'title';
     return;
   }
   if (inside(p, BUTTONS.endTurn)) { endTurn(); return; }
@@ -299,11 +332,12 @@ window.addEventListener('keydown', (event) => {
     if (key === 'enter' || key === ' ') startDuel(0);
     return;
   }
+  if (view.screen === 'draft') {
+    if (/^[1-3]$/.test(key)) pickRelic(Number(key) - 1);
+    return;
+  }
   if (view.screen === 'end') {
-    if (key === 'enter' || key === ' ') {
-      const champion = view.won && view.opponentIndex >= OPPONENTS.length - 1;
-      startDuel(view.won && !champion ? view.opponentIndex + 1 : champion ? 0 : view.opponentIndex);
-    }
+    if (key === 'enter' || key === ' ') advanceAfterEnd();
     return;
   }
   if (key === 'r') { rng = makeRng((Math.random() * 4294967296) >>> 0); startDuel(view.opponentIndex); return; }
@@ -342,7 +376,8 @@ function buildShotTable() {
   rng = makeRng(seed);
   view.opponentIndex = 1;
   view.ladderWins = 1;
-  const match = newMatch(rng, 1); // Captain Sable
+  view.relics = ['chain-anchor', 'storm-compass'];
+  const match = newMatch(rng, 1, view.relics); // Captain Sable, 2 relics drafted
   match.round = 5;
   match.laneTide = [0, 1, 3]; // Ember / Tide / Gale tides
   match.player.hp = 19;
@@ -362,8 +397,8 @@ function buildShotTable() {
     shotCard('sky-dancer', { frozen: true }),
   ];
   match.player.hand = [
-    shotCard('cinder-imp'), shotCard('pyre-witch'), shotCard('tidecaller'),
-    shotCard('grove-elder'), shotCard('cyclone-roc'),
+    shotCard('ember-squire'), shotCard('pyre-witch'), shotCard('soot-alchemist'),
+    shotCard('briar-witch'), shotCard('solar-leviathan'),
   ];
   match.foe.hand = [
     shotCard('ash-archer'), shotCard('bramble-sprite'),
@@ -434,7 +469,18 @@ function buildShotEnd(won) {
   }
 }
 
-if (shot === 'table') buildShotTable();
+function buildShotDraft() {
+  rng = makeRng(seed);
+  view.opponentIndex = 0;
+  view.ladderWins = 1;
+  view.relics = ['tide-ledger'];
+  view.draft = ['chain-anchor', 'phoenix-ash', 'kraken-eye'];
+  view.hoverRelic = 1;
+  view.screen = 'draft';
+}
+
+if (shot === 'draft') buildShotDraft();
+else if (shot === 'table') buildShotTable();
 else if (shot === 'win') buildShotEnd(true);
 else if (shot === 'loss') buildShotEnd(false);
 else if (shot === 'title') {
@@ -484,6 +530,7 @@ function frame(now) {
     view.time = 2.0; // frozen, deterministic screenshot frame
   }
   if (view.screen === 'title') drawTitle(ctx, view);
+  else if (view.screen === 'draft') drawRelicDraft(ctx, view);
   else if (view.screen === 'end') drawEndScreen(ctx, view);
   else drawTable(ctx, view);
   requestAnimationFrame(frame);
